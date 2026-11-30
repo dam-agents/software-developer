@@ -347,6 +347,13 @@ test("who asked: a pull request's Requested-by line, a Slack hand-off noted on t
     { who: "Lucie Malá", where: "in Slack" },
   );
   assert.deepEqual(requestedByIssue({ ...lab("karel") }, "agent/implement"), { who: "karel", where: "on GitHub" });
+  assert.deepEqual(
+    requestedByIssue(
+      { ...lab("karel"), body: "Two fixes.\n\nAsked on the Desk by Pat Novák; approved by Mira on 2026-11-30." },
+      "agent/implement",
+    ),
+    { who: "Pat Novák", where: "on the Desk" },
+  );
   assert.deepEqual(requestedByIssue({ author: { login: "pat" } }, "agent/implement"), {
     who: "pat",
     where: "on GitHub",

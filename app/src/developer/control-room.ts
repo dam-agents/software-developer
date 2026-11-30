@@ -110,12 +110,12 @@ export function requestedByPr(body: string): { who: string; where: string } | nu
   return w?.[1] ? { who: w[1].replace(/^@/, ""), where: w[2] ?? "" } : { who: s, where: "" };
 }
 
-/** Who asked for an issue: a Slack hand-off or filing noted on it, else who last put the hand-off label on it, else its author. */
+/** Who asked for an issue: a Slack hand-off or filing, or a Desk request, noted on it, else who last put the hand-off label on it, else its author. */
 export function requestedByIssue(i: Json, handoff: string): { who: string; where: string } | null {
   const texts = [str(i.body), ...nodes(i.comments).map((c) => str(c.body))].reverse();
   for (const x of texts) {
-    const m = /(?:Filed from Slack at the request of|Handed off from Slack by) ([^.\n]+)/.exec(x);
-    if (m?.[1]) return { who: m[1].trim(), where: "in Slack" };
+    const m = /(Filed from Slack at the request of|Handed off from Slack by|Asked on the Desk by) ([^.;\n]+)/.exec(x);
+    if (m?.[2]) return { who: m[2].trim(), where: m[1]?.startsWith("Asked") ? "on the Desk" : "in Slack" };
   }
   const lab = nodes(i.timelineItems)
     .filter((e) => str(obj(e.label).name) === handoff)
