@@ -19,8 +19,9 @@ newer; `bin/sd` finds it on `PATH`, or where mise keeps it.
 | Path | Holds |
 | --- | --- |
 | `src/factory/` | What every kit shares: `CONFIG.md` and the `- key: value` files, the locks, the runtime, GitHub through `gh`, git, a verifier's report, the definition validator. Nothing here names this kit. |
-| `src/developer/` | This kit: `run-state`, `precheck`, `verify`, `audit`, `work-backup`, the Stop hook and the installer, and the `control-room` API. |
+| `src/developer/` | This kit: `run-state`, `precheck`, `verify`, `audit`, `work-backup`, the Stop hook and the installer, the `control-room` API and the `desk`. |
 | `control-room/` | The control-room page and the item state machine it draws (**The control room**, below). |
+| `desk/` | The Desk page, and its development harness (**The Desk**, below). |
 | `src/registry.ts` | Every command, by the name `bin/sd` takes. |
 | `src/cli.ts` | The entry point: builds the real context and runs a command. |
 | `test/` | `node:test` suites, one per command, against fakes of the runtime, GitHub and the clock in a sandboxed `$HOME`. |
@@ -49,6 +50,21 @@ runtime proves gone. Acknowledgements and alarm history are in
 only the history. Buttons that need judgment — Rebase, Round, Take — send a
 prompt into the chat, so each one is a model turn. Opened anywhere else, the
 page shows the snapshot built into it.
+
+## The Desk
+
+The team's page beside the operator's: the control room's picture, read the
+same way, and the requests people give the developer there — each taken the
+`/develop` way, its grill answered on the page ([`docs/desk.md`](../docs/desk.md)).
+`bin/sd desk` serves its API and the control room's on `127.0.0.1:5555`, so it
+replaces `bin/sd control-room` as the helper daemon; what only the Desk knows
+lives in `work/desk/`. A button is a job from a closed set, stored as data; the
+agent reads and answers it with `bin/sd desk-agent`.
+
+```sh
+nohup bin/sd desk > /tmp/desk.log 2>&1 &   # the Desk's and the control room's API
+node desk/dev/harness.mjs 5720             # the page against a made-up instance
+```
 
 ## Rules the code keeps
 

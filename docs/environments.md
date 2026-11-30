@@ -58,7 +58,8 @@ serves both uses.
   also holds screenshots taken in it and two to four steps to try the change
   there — how to sign in, where the example is — that work for a person who
   opens the link cold; a round that changes what a person sees takes them
-  again. Opening it takes the owner's access list, as the
+  again. Each screenshot goes to the Desk as well, with its caption, and the
+  steps beside them ([desk.md](desk.md) → **Screenshots**). Opening it takes the owner's access list, as the
   session link does: the address is the one internal host a body may carry.
 - **Kept alive while the pull request waits**: each round moves its expiry on
   with `update_environment` (`expires` at the platform's default), so it never
