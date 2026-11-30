@@ -39,7 +39,8 @@ export const QUERY = `query($open: String!, $merged: String!, $owner: String!, $
     $handoff: String!, $claimed: String!, $info: String!, $failed: String!) {
   rateLimit { remaining limit resetAt }
   open: search(query: $open, type: ISSUE, first: 50) { nodes { ... on PullRequest {
-    number title url isDraft body reviewDecision mergeable headRefName baseRefName updatedAt
+    number title url isDraft body reviewDecision mergeable headRefName baseRefName updatedAt createdAt
+    additions deletions changedFiles files(first: 40) { nodes { path additions deletions } }
     repository { nameWithOwner }
     latestReviews(first: 20) { nodes { author { login } state submittedAt } }
     comments(last: 20) { totalCount nodes { author { __typename login } authorAssociation body updatedAt } }
@@ -47,16 +48,16 @@ export const QUERY = `query($open: String!, $merged: String!, $owner: String!, $
       ... on StatusContext { context state }
       ... on CheckRun { name status conclusion } } } } } } } } } }
   merged: search(query: $merged, type: ISSUE, first: 20) { nodes { ... on PullRequest {
-    number title url mergedAt repository { nameWithOwner } } } }
+    number title url mergedAt body repository { nameWithOwner } } } }
   repository(owner: $owner, name: $name) {
     handoff: issues(labels: [$handoff], states: OPEN, first: 50, orderBy: {field: CREATED_AT, direction: ASC}) {
-      totalCount nodes { number title url createdAt labels(first: 20) { nodes { name } } } }
+      totalCount nodes { number title url createdAt labels(first: 20) { nodes { name } } author { login } body comments(last: 10) { nodes { author { login } body } } timelineItems(itemTypes: [LABELED_EVENT], last: 20) { nodes { ... on LabeledEvent { actor { login } label { name } createdAt } } } } }
     claimed: issues(labels: [$claimed], states: OPEN, first: 50) {
-      totalCount nodes { number title url updatedAt labels(first: 20) { nodes { name } } } }
+      totalCount nodes { number title url updatedAt labels(first: 20) { nodes { name } } author { login } body comments(last: 10) { nodes { author { login } body } } timelineItems(itemTypes: [LABELED_EVENT], last: 20) { nodes { ... on LabeledEvent { actor { login } label { name } createdAt } } } } }
     info: issues(labels: [$info], states: OPEN, first: 30) {
-      totalCount nodes { number title url updatedAt labels(first: 20) { nodes { name } } } }
+      totalCount nodes { number title url updatedAt labels(first: 20) { nodes { name } } author { login } body comments(last: 10) { nodes { author { login } body } } timelineItems(itemTypes: [LABELED_EVENT], last: 20) { nodes { ... on LabeledEvent { actor { login } label { name } createdAt } } } } }
     failed: issues(labels: [$failed], states: OPEN, first: 30) {
-      totalCount nodes { number title url updatedAt labels(first: 20) { nodes { name } } } } } }`;
+      totalCount nodes { number title url updatedAt labels(first: 20) { nodes { name } } author { login } body comments(last: 10) { nodes { author { login } body } } timelineItems(itemTypes: [LABELED_EVENT], last: 20) { nodes { ... on LabeledEvent { actor { login } label { name } createdAt } } } } } } }`;
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v !== null && typeof v === "object" ? (v as Json) : {});
@@ -98,6 +99,31 @@ export interface Alarm {
   readonly pr?: string;
   key?: string;
   first_seen?: string;
+}
+
+/** Who asked for a change and where, as a pull request's `Requested by` line says it (implement-issue → 6). */
+export function requestedByPr(body: string): { who: string; where: string } | null {
+  const m = /^Requested by (.+?)(?: — implemented by .*)?$/m.exec(body);
+  if (!m?.[1]) return null;
+  const s = m[1].replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim();
+  const w = /^(.*?)\s+(in Slack|in the direct session|on GitHub|on the Desk.*|in .*)$/.exec(s);
+  return w?.[1] ? { who: w[1].replace(/^@/, ""), where: w[2] ?? "" } : { who: s, where: "" };
+}
+
+/** Who asked for an issue: a Slack hand-off or filing, or a Desk request, noted on it, else who last put the hand-off label on it, else its author. */
+export function requestedByIssue(i: Json, handoff: string): { who: string; where: string } | null {
+  const texts = [str(i.body), ...nodes(i.comments).map((c) => str(c.body))].reverse();
+  for (const x of texts) {
+    const m = /(Filed from Slack at the request of|Handed off from Slack by|Asked on the Desk by) ([^.;\n]+)/.exec(x);
+    if (m?.[2]) return { who: m[2].trim(), where: m[1]?.startsWith("Asked") ? "on the Desk" : "in Slack" };
+  }
+  const lab = nodes(i.timelineItems)
+    .filter((e) => str(obj(e.label).name) === handoff)
+    .at(-1);
+  const actor = str(obj(lab?.actor).login);
+  if (actor) return { who: actor, where: "on GitHub" };
+  const author = str(obj(i.author).login);
+  return author ? { who: author, where: "on GitHub" } : null;
 }
 
 function minutesSince(clockNow: number, t: string | number | undefined): number | null {
@@ -367,6 +393,24 @@ export class ControlRoom {
         reviews,
         last_comment: people.length ? { by: people.at(-1)?.login, at: people.at(-1)?.at } : null,
         issues: issueRefs(str(p.body), kit.slug, repo),
+        created_at: str(p.createdAt),
+        requested_by: requestedByPr(str(p.body)),
+        updated_at: str(p.updatedAt),
+        // what the change touches, for the Desk: its size and its files
+        size: {
+          additions: typeof p.additions === "number" ? p.additions : null,
+          deletions: typeof p.deletions === "number" ? p.deletions : null,
+          files: typeof p.changedFiles === "number" ? p.changedFiles : null,
+          list: nodes(p.files).map((f) => ({
+            path: str(f.path),
+            additions: Number(f.additions) || 0,
+            deletions: Number(f.deletions) || 0,
+          })),
+        },
+        // the Demo section's steps a person follows in the issue's Environment (docs/environments.md)
+        demo: /^## Demo\s*$/m.test(str(p.body))
+          ? ((str(p.body).split(/^## Demo\s*$/m)[1] ?? "").split(/^## /m)[0]?.trim().slice(0, 3000) ?? "")
+          : "",
       };
     });
     const merged = nodes(data?.merged).map((p) => ({
@@ -375,6 +419,7 @@ export class ControlRoom {
       title: str(p.title),
       url: str(p.url),
       at: str(p.mergedAt),
+      requested_by: requestedByPr(str(p.body)),
     }));
     const issues = (key: string) =>
       nodes(repoData[key]).map((i) => ({
@@ -383,6 +428,7 @@ export class ControlRoom {
         url: str(i.url),
         labels: nodes(i.labels).map((l) => str(l.name)),
         at: str(i.createdAt) || str(i.updatedAt),
+        requested_by: requestedByIssue(i, kit.labelHandoff),
       }));
     const total = (key: string) => {
       const t = obj(repoData[key]).totalCount;
@@ -453,6 +499,8 @@ export class ControlRoom {
           watched: lk?.parked_at ? lk.kept_by : "",
           // the last required check run-state.sh checked recorded: its result and cause
           checked: checkedView(it.get("checked") ?? ""),
+          // who asked for it: the pull request's own line first, else the issue's hand-off
+          requested_by: ps.find((p) => p.requested_by)?.requested_by ?? iss?.requested_by ?? null,
         };
       });
 

@@ -147,7 +147,9 @@ Requested by <who> <where> — implemented by <agent>, <operator>'s agent
   beside it (`chatId` `<chat>`, `messageTs` `<ts>`); none: `in Slack`. Else the
   account that last put `label_handoff` on it, from
   `gh api repos/<repo>/issues/<n>/events`: `@<login> on GitHub`. Asked in the
-  direct session: `<operator> in the direct session`.
+  direct session: `<operator> in the direct session`. Filed from the Desk — an
+  `Asked on the Desk by <name>` line of yours ([`docs/desk.md`](../../../docs/desk.md)):
+  `<name> on the Desk`, before the hand-off label's account.
 - `<agent>` is `$PLATFORM_AGENT_NAME`; `operator` missing: `— implemented by
   <agent>` alone.
 

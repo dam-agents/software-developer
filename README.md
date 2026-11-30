@@ -128,6 +128,16 @@ when `slack_automerge` lets the asker (off by default), and the repository's
 required reviews and checks still decide the merge. Asked there to change how it works, it opens a pull request on this
 repository directly; a person merges it.
 
+## The Desk
+
+Optional. One page for the team, published as an interactive artifact: what
+the instance does now — its slots, its runs and what each waits for, the
+Environments with their screenshots — and the changes people ask for there,
+each taken the `/develop` way: research, a grilling of the plan with the person
+who asked, the issues, the implementation and the pull request
+([`docs/desk.md`](docs/desk.md)). Who may ask is the operator's list,
+`work/desk/PEOPLE.md`; anyone the page is shared with reads it.
+
 ## What it keeps on the instance
 
 All under `work/`, none of it tracked here:
@@ -143,6 +153,8 @@ All under `work/`, none of it tracked here:
 | `GATE.md` | the precheck, via `run-state.sh` | when it last let a diagnostic run through |
 | `TICK.log` | `scripts/run-state.sh` | one line per closed run, append-only |
 | `AUDIT.log` | the weekly audit | one line per audit: ok, warn and fail counts |
+| `PHASES.log` | `scripts/run-state.sh` | one line per phase a run stamps, for the Desk |
+| `desk/` | the Desk and `bin/sd desk-agent` | requests, their grills and plans, jobs, questions, screenshots, `PEOPLE.md` |
 
 `CONFIG.md`, `AGENTS.md`, `VERSION` and the two logs are backed up to a
 private repository of their own when `work_repo` names one; the rest is

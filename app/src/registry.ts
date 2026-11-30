@@ -5,6 +5,7 @@
 import { audit } from "./developer/audit.ts";
 import { workBackup } from "./developer/backup.ts";
 import { controlRoom, controlRoomPage } from "./developer/control-room.ts";
+import { desk, deskAgent } from "./developer/desk.ts";
 import { enforceFinish, install, repoAllowed, sessionLink } from "./developer/harness.ts";
 import { precheck } from "./developer/precheck.ts";
 import { publicCheck } from "./developer/public.ts";
@@ -29,4 +30,6 @@ export const commands: Readonly<Record<string, Command>> = {
   install,
   "control-room": controlRoom,
   "control-room-page": controlRoomPage,
+  desk,
+  "desk-agent": deskAgent,
 };

@@ -83,6 +83,14 @@ which the request already is; a step that writes outside `repo` is skipped.
 
 ## Grill
 
+**On the Desk too.** When the Desk is published (`work/desk/artifact.url`), a
+grill, a hand-off and a filing here each record a request there first —
+`desk-agent new` with origin `slack` and this thread, then its thread with
+`desk-agent slack` — and the grill's questions and decisions go on it as
+[desk.md](desk.md) → **Requests** says, so the team sees who asked, what was
+decided and the whole discussion in one place. The thread stays where people
+answer.
+
 A message in `slack_channel` that opens `let's grill <n>` — `<n>` an open issue
 in `repo` — starts a grill, and every reply in its thread continues it. It may
 only read the issue, its comments and the checkout `work/<name>` as it is — no

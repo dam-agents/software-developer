@@ -472,6 +472,13 @@ class RunState {
       return 2;
     }
     this.locks.stamp(text);
+    // the item's way, phase by phase, for the Desk (docs/desk.md): append-only, never read back here
+    const line = `${this.now()} issue=${this.myItem() || "-"} slot=${this.mySlot()} session=${this.kit.me || "-"} ${text.replace(/\s+/g, " ").slice(0, 200)}\n`;
+    try {
+      appendFileSync(join(this.kit.work, "PHASES.log"), line);
+    } catch {
+      // the Desk's history only: a phase stamped is what counts
+    }
     return 0;
   }
 

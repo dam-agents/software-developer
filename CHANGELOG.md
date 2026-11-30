@@ -9,6 +9,31 @@ Applying the kit never touches an agent already created from it, so an instance
 crosses a version only when its operator walks it through these steps, in the
 direct session.
 
+## 6.20.0 — 2026-11-29
+
+**The Desk: one page for the team** ([`docs/desk.md`](docs/desk.md)). What the
+instance does now — the slots, the runs and what each waits for, each change's
+way to the merge, its pull request's files, its Environment with screenshots —
+and the requests people give it there, each taken the `/develop` way: research,
+a grill answered on the page, a plan approved there, the issues filed with the
+decisions. `bin/sd desk` serves it and the control room's routes on the same
+port; the agent answers through `bin/sd desk-agent`. `run-state.sh phase` also
+appends `work/PHASES.log`, so a run's phases show on a time line.
+
+Its look is Design Desk's: requests in Design Desk's shape, checked first as
+`/develop` step 1 says (*What's already known*), with a discussion that carries
+their Slack thread; decisions `D-<n>`, an ADR for each that changes the
+architecture, which an architect accepts; who asked for every change on every
+row; People and roles (viewer, developer, PM, SW architect) and Settings. The
+control room's GraphQL query also reads who asked for each issue and pull
+request, and each pull request's size and files.
+
+**Upgrade (operator only):** none required. To use the Desk, in the direct
+session: run `bin/sd desk` where `bin/sd control-room` ran (the control room's
+page keeps working), publish it as [`docs/desk.md`](docs/desk.md) → **Publish**
+says, and give people their roles on its People page. The new keys
+`desk_grill`, `desk_plan_approval` and `desk_adr` have defaults.
+
 ## 6.19.0 — 2026-11-27
 
 **Every pull request says who asked for it, where, and whose agent built it.**
