@@ -2072,6 +2072,20 @@
   .dk-people-add input#person-email { min-width: 280px; } .dk-people-add input#person-name { min-width: 180px; }
   #request-dialog .drop { display: block !important; } #request-dialog .drop > .k { display: inline !important; }
   #request-dialog label.sw { display: flex !important; flex-direction: row; gap: 10px; align-items: flex-start; } #request-dialog label.sw input { width: auto; flex: none; margin-top: 3px; } #request-dialog label.sw > span { display: block; }
+  .dk-annun { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-width: var(--content-w); }
+  .dk-annun .tile { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; gap: 6px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: var(--fs-micro); color: var(--muted); background: var(--panel); }
+  .dk-annun .tile .n { font-weight: 600; } .dk-annun .tile.on { cursor: pointer; color: var(--ink); border-left: 3px solid var(--c, var(--line)); }
+  .dk-annun .tile.on.alarm { --c: var(--closed); background: var(--closed-soft); } .dk-annun .tile.on.adv { --c: var(--waiting); background: var(--waiting-soft); } .dk-annun .tile.on.info { --c: var(--accent); background: var(--info-soft); } .dk-annun .tile.on.ok { --c: var(--approved); background: var(--approved-soft); }
+  .dk-annun .tile.unack { animation: pulse 1.6s ease-in-out infinite; }
+  .dk-consoles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; max-width: var(--content-w); }
+  .dk-console { border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: var(--r-md); background: var(--panel); padding: 10px 12px; }
+  .dk-console h4 { margin: 0 0 6px; font-size: var(--fs-ui); display: flex; gap: 8px; align-items: baseline; } .dk-console h4 .k { font-weight: 400; color: var(--muted); font-size: var(--fs-meta); }
+  .dk-bar { display: inline-block; width: 70px; height: 6px; border-radius: 3px; background: var(--soft); vertical-align: middle; margin-left: 6px; overflow: hidden; } .dk-bar i { display: block; height: 100%; width: var(--v); background: var(--c); }
+  .dk-listnote { margin: 4px 12px 8px; font-size: var(--fs-micro); color: var(--muted); }
+  .dk-fresh { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; max-width: var(--content-w); margin: 0 auto 10px; font-size: var(--fs-meta); }
+  .dk-sys .dk-fresh { margin: 0 0 10px; }
+  .dk-annun { margin-bottom: 16px; }
+  .dk-tab td .stw { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -2200,7 +2214,9 @@ const CMD_RE = /^(?:develop R-\d{1,6}|go on with R-\d{1,6}|use #\d{1,7} for R-\d
   const STATE_TIP = { pass: "Done, or approved.", fail: "Something stopped it.", look: "A person's move.", blocked: "It waits for something shared.", running: "The developer works on it now.", none: "Nothing yet." };
   const OUTCOME = { "pr-opened": ["Opened its pull request", "pass"], "pr-updated": ["Updated its pull request", "pass"], released: ["Merged and released", "pass"], parked: ["Parked for a person", "blocked"],
     nothing: ["Nothing to do", "none"], blocked: ["Blocked", "fail"], "needs-info": ["Asked a question", "look"], "waiting-lock": ["Waiting for the lock", "blocked"], "waiting-env": ["Waiting for an Environment", "blocked"],
-    resumed: ["Resumed", "running"], messaged: ["Woken", "running"], dead: ["Found dead", "fail"], swept: ["Freed", "none"] };
+    resumed: ["Resumed", "running"], messaged: ["Woken", "running"], dead: ["Found dead", "fail"], swept: ["Freed", "none"],
+    abandoned: ["Abandoned", "fail"], diagnostic: ["Diagnosed", "look"], checked: ["Checked", "pass"] };
+  const outcomeOf = (l) => (l.outcome === "checked" ? [`${l.check || "check"} ${l.result || ""}`.trim(), l.result === "pass" ? "pass" : "fail"] : OUTCOME[l.outcome] || [human(l.outcome), "none"]);
   const MSG_KIND = { comment: "Comment", question: "Question", concern: "Concern", answer: "Answer" };
 
   // ---------- bridge ----------
@@ -2263,9 +2279,8 @@ const CMD_RE = /^(?:develop R-\d{1,6}|go on with R-\d{1,6}|use #\d{1,7} for R-\d
   const itemId = (f) => (isPr(f) ? `pr:${f.item.slice(2)}` : `#${f.item}`);
   const NOW_STAGES = ["working", "verifying", "item-lock"];
   const flightIn = (pg) => D().flight.filter((f) => (pg === "now" ? NOW_STAGES.includes(f.stage) : !NOW_STAGES.includes(f.stage)));
-  const waitingRows = () => [...flightIn("waiting").map((f) => ({ kind: "flight", f })),
-    ...D().needs_info.filter((i) => !flightOf(i.number)).map((i) => ({ kind: "issue", i, stage: "needs-info" })),
-    ...D().failed.filter((i) => !flightOf(i.number)).map((i) => ({ kind: "issue", i, stage: "failed" }))];
+  // Waiting: what waits on a reviewer, a check, the lock or an Environment; what only a person moves on is under Needs you.
+  const waitingRows = () => flightIn("waiting").filter((f) => !needsPerson(f)).map((f) => ({ kind: "flight", f }));
   const REQ_PAGE = { open: (r) => ["new", "research", "grill", "plan"].includes(r.stage), building: (r) => ["filed", "building"].includes(r.stage), closed: (r) => ["done", "stopped"].includes(r.stage) };
   const DEC_PAGE = { active: (d) => d.status === "active", adr: (d) => d.kind === "architecture", revoked: (d) => d.status === "revoked" };
 
@@ -2364,11 +2379,15 @@ const CMD_RE = /^(?:develop R-\d{1,6}|go on with R-\d{1,6}|use #\d{1,7} for R-\d
     let head = "", rows = [], empty = "Nothing here.";
     if (S.tab === "runs") {
       const done = D().merged || [];
-      head = pages("runPage", [["now", "Now", flightIn("now").length, "Runs that work now, each in its own slot"], ["waiting", "Waiting", waitingRows().length, "Parked for a review or a merge, waiting for the lock or an Environment, or for an answer"],
-        ["queue", "Queue", D().queue.length, `Issues with the hand-off label (${D().labels?.handoff || "agent/implement"}): the next free slot takes the oldest`], ["done", "Merged", done.length, "Pull requests merged in the last 7 days"]]);
-      if (S.runPage === "now") { rows = flightIn("now").map(flightRow); empty = "No run works now. Waiting shows what waits for a person."; }
-      else if (S.runPage === "waiting") { rows = waitingRows().map((x) => x.kind === "flight" ? flightRow(x.f) : row(`#${x.i.number}`, x.i.title, `#${x.i.number}`, dot(STAGE[x.stage][1], STAGE[x.stage][0], STAGE[x.stage][2]), [askerFact(askerOf(x.i.number, x.i.requested_by)), whenFact("since", x.i.at)].join(""))); empty = "Nothing waits. Every change has what it needs."; }
-      else if (S.runPage === "queue") { rows = D().queue.map((i, k) => row(`q:${i.number}`, i.title, `#${i.number}`, dot("none", k === 0 ? "Next" : "Queued"), [askerFact(askerOf(i.number, i.requested_by)), whenFact("labelled", i.at), reqOfIssue(i.number) ? fact("request", reqOfIssue(i.number).id) : ""].join(""))); empty = "The queue is empty. A request, or the hand-off label on an issue, puts work here."; }
+      const ny = needsYou();
+      head = pages("runPage", [["now", "Now", flightIn("now").length, "Runs that work now, each in its own slot"], ["you", "Needs you", ny.length, "What only a person moves on: a merge, a rebase, a check, an Environment, an answer, a dead run's locks"],
+        ["waiting", "Waiting", waitingRows().length, "Parked for a review, waiting for the lock or an Environment"],
+        ["queue", "Queue", D().queue.length, `Issues with the hand-off label (${D().labels?.handoff || "agent/implement"}): the next free slot takes the oldest`], ["prs", "Pull requests", D().prs.length, "Every open pull request of the developer's"], ["done", "Merged", done.length, "Pull requests merged in the last 7 days"]]);
+      if (S.runPage === "now") { rows = flightIn("now").map(flightRow); empty = "No run works now. Needs you and Waiting show what waits."; }
+      else if (S.runPage === "you") { rows = ny.map((x) => row(x.id, x.title, x.id.startsWith("alarm:") ? "" : x.id.replace(/^(env:issue-|pr:)/, "#"), dot(x.s, { pass: "Your move", fail: "Stopped", look: "Your move" }[x.s] || "Your move"), [x.why ? `<span><span class="k">why:</span> ${esc(x.why)}</span>` : "", x.act, askBtn(x.ask)].join(""))); head += beyondRead("aside"); empty = "Nothing needs you. Every change has what it needs."; }
+      else if (S.runPage === "waiting") { rows = waitingRows().map((x) => flightRow(x.f)); empty = "Nothing waits on a reviewer, the lock or an Environment."; }
+      else if (S.runPage === "queue") { rows = D().queue.map((i, k) => row(`q:${i.number}`, i.title, `#${i.number}`, dot("none", k === 0 ? "Next" : "Queued"), [askerFact(askerOf(i.number, i.requested_by)), whenFact("labelled", i.at), reqOfIssue(i.number) ? fact("request", reqOfIssue(i.number).id) : ""].join(""))); head += beyondRead("queue"); empty = "The queue is empty. A request, or the hand-off label on an issue, puts work here."; }
+      else if (S.runPage === "prs") { rows = D().prs.map(prRow); empty = "No open pull request."; }
       else { rows = done.map((m) => row(`m:${m.number}`, m.title, `#${m.number}`, dot("pass", "Merged"), [askerFact(askerOf(null, m.requested_by)), whenFact("merged", m.at), m.repo && m.repo !== cfg().repo ? fact("repo", m.repo) : ""].join(""))); empty = "Nothing merged in the last 7 days."; }
     } else if (S.tab === "requests") {
       head = pages("reqPage", [["open", "Open", reqs().filter(REQ_PAGE.open).length, "Being checked or grilled, or a plan waiting for approval"], ["building", "Being built", reqs().filter(REQ_PAGE.building).length, "Filed: a run implements it"], ["closed", "Closed", reqs().filter(REQ_PAGE.closed).length, "Done or stopped"]]);
@@ -2841,10 +2860,10 @@ const CMD_RE = /^(?:develop R-\d{1,6}|go on with R-\d{1,6}|use #\d{1,7} for R-\d
     return D().alarms.filter((a) => a.level === "alarm" && !(D().acked || []).includes(a.key)).map((a) => `<div class="dk-blk"><span class="dk-bdot"></span><div><b>${esc(alarmWord(a))}</b><span class="k"> — ${esc(a.text)}</span></div><div class="actions">${a.item ? itemA("runs", `#${a.item}`, "Open") : ""}<button class="btn small" data-tab="system">Details</button></div></div>`).join("");
   }
   function overview() {
-    const now = flightIn("now"), wait = waitingRows(), people = wait.filter((x) => x.kind === "flight" && ["in-review", "awaiting-merge"].includes(x.f.stage)).length;
+    const now = flightIn("now"), wait = waitingRows(), people = needsYou().length;
     const a0 = now[0] && askerOfFlight(now[0]);
     const n = now.length ? `<b>${now.length === 1 ? `${STAGE[now[0].stage][0]} #${esc(now[0].item)} ${esc(now[0].title)}` : `${now.length} runs side by side`}</b><span class="k">${now.length === 1 ? `${a0 ? `for ${esc(a0.name)} · ` : ""}${esc(now[0].lock?.phase || "")}` : now.slice(0, 3).map((f) => { const a = askerOfFlight(f); return `${issueA(f.item.replace(/^pr/, ""))} ${a ? `for ${esc(a.name)}` : esc(f.lock?.phase || "")}`; }).join(" · ")}</span>` : `<b>Idle</b><span class="k">${D().log[0] ? `last run ${esc(ago(D().log[0].at))}` : "no run yet"}</span>`;
-    const w = wait.length ? `<b>${plural(wait.length, "change", "changes")}</b><span class="k">${people ? `${plural(people, "waits", "wait")} for a review or a merge` : ""}${people && wait.length > people ? " · " : ""}${wait.length > people ? `${wait.length - people} for an answer, the lock or an Environment` : ""}</span>` : `<b>Nothing</b><span class="k">nothing waits for a person</span>`;
+    const w = wait.length + people ? `<b>${plural(wait.length + people, "change", "changes")}</b><span class="k">${people ? `<button class="anchor" data-filter="runPage:you">${plural(people, "needs", "need")} you</button>` : ""}${people && wait.length ? " · " : ""}${wait.length ? `${wait.length} on a reviewer, the lock or an Environment` : ""}</span>` : `<b>Nothing</b><span class="k">nothing waits</span>`;
     const q = D().queue[0], qa = q && askerOf(q.number, q.requested_by), tick = cfg().mode === "autonomous" ? "the tick every ten minutes" : "the operator's next request";
     const nx = q ? `<b>#${esc(q.number)} ${esc(q.title)}</b><span class="k">${qa ? `for ${esc(qa.name)} · ` : ""}${D().queue.length > 1 ? `and ${D().queue.length - 1} more · ` : ""}${esc(freeSlotsLine())}</span>` : `<b>Nothing queued</b><span class="k">${esc(tick)} looks again</span>`;
     return alarmBlocks() + `<div class="dk-ov"><div${now.length ? ' class="busy"' : ""}><span class="k">${now.length ? '<span class="spin"></span>' : ""}Now</span>${n}</div><div><span class="k">Waiting</span>${w}</div><div><span class="k">Next</span>${nx}</div></div>`;
@@ -2868,7 +2887,9 @@ const CMD_RE = /^(?:develop R-\d{1,6}|go on with R-\d{1,6}|use #\d{1,7} for R-\d
   function renderEmpty() {
     const tile = (k, n, w, s, t) => `<button class="dk-tile" data-filter="${k}" style="--t: var(${t})"><span class="n">${n}</span><span class="w">${esc(w)}</span><span class="s">${esc(s)}</span></button>`;
     const n = $("#list").querySelectorAll(".row.item").length, pick = `<p class="pick">${n ? "Pick something on the left." : ""}</p>`;
-    if (S.tab === "runs") return pick + overview() + slotsStrip() + plant() + runsNow() + dayTimeline() + renderIntro();
+    if (S.tab === "runs") { const ny = needsYou();
+      return pick + freshLine() + overview() + (ny.length ? chartBox("Needs you", `<ul class="dk-flist">${ny.slice(0, 6).map((x) => `<li><span class="k">${esc(x.id.startsWith("alarm:") ? "alarm" : x.id.replace(/^(env:issue-|pr:|q:)/, "#"))}</span><span class="s">${itemA("runs", x.id, x.title)}${x.why ? ` <span class="k">— ${esc(x.why)}</span>` : ""}</span><span>${x.act}${askBtn(x.ask)}</span></li>`).join("")}${ny.length > 6 ? `<li><span></span><span class="s"><button class="anchor" data-filter="runPage:you">+ ${ny.length - 6} more</button></span><span></span></li>` : ""}</ul>`, `${ny.length}`) : "")
+        + slotsStrip() + plant() + runsNow() + dayTimeline() + renderIntro(); }
     if (S.tab === "requests") { const rs = reqs(), cr = (f) => rs.filter(f).length;
       return pick + `<div class="dk-tiles">${tile("reqPage:open", cr((r) => r.stage === "research" && r.research), "Your call", "the research found something to decide", "--waiting")}${tile("reqPage:open", cr((r) => r.stage === "grill" && r.questions.some((q) => !q.answer)), "Your answer", "a question waits", "--waiting")}${tile("reqPage:open", cr((r) => r.stage === "plan" && !r.approved), "Plan ready", "approve it to have it filed", "--waiting")}${tile("reqPage:building", cr(REQ_PAGE.building), "Being built", "filed: a run implements it", "--decided")}${tile("reqPage:closed", cr((r) => r.stage === "done"), "Done", "built and merged", "--approved")}</div>`
         + (can("request") ? `<div class="dk-now"><div><b>Ask for a change.</b> <span class="k">Suggest a change or report something broken, in your own words. The developer checks it first, asks its questions here, and builds it.</span></div><button class="btn primary" data-new-request>+ New request</button></div>` : "") + renderIntro(); }
@@ -2888,12 +2909,16 @@ const CMD_RE = /^(?:develop R-\d{1,6}|go on with R-\d{1,6}|use #\d{1,7} for R-\d
       ["Environments", es.length >= (c.environments_max || 5) ? "warn" : "ok", c.verify_environment || c.demo_environment ? `${es.length} of ${c.environments_max || 5} held` : "not used"]];
     const ink = { ok: "--approved", warn: "--waiting", down: "--closed" };
     const al = D().alarms.slice().sort((a, b) => (a.level === "alarm" ? 0 : 1) - (b.level === "alarm" ? 0 : 1)), op = S.me?.role === "operator";
-    return `<div class="dk-sys"><h2>System</h2><p class="lead">What the developer holds now and what is wrong, read fresh on every look; GitHub at most once a minute.${op ? "" : " Only the operator frees locks or acknowledges alarms."}</p>`
+    return `<div class="dk-sys"><h2>System</h2><p class="lead">What the developer holds now and what is wrong, read fresh on every look; GitHub at most once a minute.${op ? "" : " Only the operator frees locks or acknowledges alarms."}</p>${freshLine()}`
+      + `<h3>Annunciator <span class="k" style="font-weight:400">a lit tile asks the developer about it</span></h3>` + annunciator()
       + `<div class="dk-svc">${svc.map(([n, s, t]) => `<div style="--c: var(${ink[s]})"><b>${esc(n)}</b><span class="stw" data-s="${s === "ok" ? "pass" : s === "warn" ? "look" : "fail"}">${esc({ ok: "OK", warn: "Busy", down: "Wrong" }[s])}</span><br><span class="k">${esc(t)}</span></div>`).join("")}</div>`
-      + `<h3>Slots <span class="k" style="font-weight:400">${esc(`${D().slots.filter((s) => s.lock).length} of ${D().slots.length} held`)}</span></h3>` + slotsStrip() + plant()
-      + `<h3>Alarms <span class="k" style="font-weight:400">${esc(`${al.length} lit`)}</span></h3>` + (al.length ? `<table class="dk-tab"><tbody>${al.map((a) => { const acked = (D().acked || []).includes(a.key); return `<tr class="dk-alarm${acked ? " acked" : ""}"><td><span class="dk-lamp${a.level === "alarm" ? " alarm" : ""}" title="${a.level === "alarm" ? "An alarm" : "An advisory"}"></span></td><td><b>${esc(alarmWord(a))}</b></td><td>${esc(a.text)}${a.item ? ` ${issueA(a.item)}` : ""}</td><td class="k">${a.first_seen ? esc(ago(a.first_seen)) : ""}</td><td>${op && !acked ? `<button class="btn small" data-ack="${esc(a.key)}" title="Marks it seen; it comes back if it changes">Acknowledge</button>` : acked ? `<span class="k">seen</span>` : ""}</td></tr>`; }).join("")}</tbody></table>` : `<p class="k">Nothing is lit.</p>`)
+      + `<h3>Slots <span class="k" style="font-weight:400">${esc(`${D().slots.filter((s) => s.lock).length} of ${D().slots.length} held${(c.slots_closed || []).length ? ` · ${c.slots_closed.length} closed` : ""} · worktrees at work/slots/<k>`)}</span></h3><div class="dk-consoles">${D().slots.map(slotConsole).join("")}</div>`
+      + `<h3>Exclusive lock</h3><dl class="dk-facts"><dt>Guards</dt><dd>${esc(c.exclusive || "nothing: every slot checks alone")}</dd><dt>State</dt><dd>${!x.named ? (c.verify_environment ? stw("pass", "per issue: each has its Environment") : stw("none", "none named")) : x.dirty ? stw("fail", "dirty: reset it") : x.lock ? stw("running", `held for #${x.lock.item} · ${mins(x.lock.held_min)} · ${human(x.lock.holder)}`) : stw("pass", "free")}</dd>${c.verify_exclusive ? `<dt>Its check</dt><dd><code>${esc(c.verify_exclusive)}</code></dd>` : ""}${c.verify_environment ? `<dt>In an Environment</dt><dd><code>${esc(c.verify_environment)}</code></dd>` : ""}${c.verify_required_paths ? `<dt>Required before review on</dt><dd><code>${esc(c.verify_required_paths)}</code></dd>` : ""}</dl>`
+      + plant() + machineTable()
+      + `<h3>Alarms <span class="k" style="font-weight:400">${esc(`${al.length} lit`)}</span></h3>` + (al.length ? `<table class="dk-tab"><tbody>${al.map((a) => { const acked = (D().acked || []).includes(a.key); return `<tr class="dk-alarm${acked ? " acked" : ""}"><td><span class="dk-lamp${a.level === "alarm" ? " alarm" : ""}" title="${a.level === "alarm" ? "An alarm" : "An advisory"}"></span></td><td><b>${esc(alarmWord(a))}</b></td><td>${esc(a.text)}${a.item ? ` ${issueA(a.item)}` : ""}</td><td class="k">${a.first_seen ? esc(ago(a.first_seen)) : ""}</td><td>${askBtn(`Control room alarm ${a.code}: ${a.text}. Explain it and propose what to do; do not act yet.`)} ${op && !acked ? `<button class="btn small" data-ack="${esc(a.key)}" title="Marks it seen; it comes back if it changes">Acknowledge</button>` : acked ? `<span class="k">seen</span>` : ""}</td></tr>`; }).join("")}</tbody></table>` : `<p class="k">Nothing is lit.</p>`)
       + (op ? `<p><button class="btn" data-sweep title="Run-state's own sweep: frees only locks whose holder the runtime proves gone">Free dead locks</button></p>` : "")
-      + `<h3>Runs <span class="k" style="font-weight:400">the newest first, from TICK.log</span></h3>` + (D().log.length ? `<table class="dk-tab"><thead><tr><th>When</th><th>Outcome</th><th>Issue</th><th>Asked by</th><th>Pull request</th><th>Took</th></tr></thead><tbody>${D().log.slice(0, 25).map((l) => { const [w, s] = OUTCOME[l.outcome] || [human(l.outcome), "none"], f = l.issue && l.issue !== "-" ? flightOf(l.issue) : null, a = f ? askerOfFlight(f) : l.issue && l.issue !== "-" ? askerOf(l.issue, null) : null; return `<tr><td title="${esc(when(l.at))}">${esc(tlWhen(l.at))}</td><td>${stw(s, w)}</td><td>${l.issue && l.issue !== "-" ? issueA(l.issue) : ""}</td><td>${a ? esc(a.name) : ""}</td><td class="m">${l.pr && l.pr !== "-" ? esc(l.pr) : ""}</td><td>${l.minutes && l.minutes !== "-" ? esc(mins(+l.minutes)) : ""}</td></tr>`; }).join("")}</tbody></table>` : `<p class="k">No run closed yet.</p>`)
+      + `<h3>Runs <span class="k" style="font-weight:400">the newest first, from TICK.log</span></h3>` + (D().log.length ? `<table class="dk-tab"><thead><tr><th>When</th><th>Outcome</th><th>Issue</th><th>Asked by</th><th>Pull request</th><th>Slot</th><th>Took</th><th>Session · why</th></tr></thead><tbody>${D().log.slice(0, 40).map((l) => { const [w, s] = outcomeOf(l), f = l.issue && l.issue !== "-" ? flightOf(l.issue) : null, a = f ? askerOfFlight(f) : l.issue && l.issue !== "-" ? askerOf(l.issue, null) : null; return `<tr><td title="${esc(when(l.at))}">${esc(tlWhen(l.at))}</td><td>${stw(s, w)}</td><td>${l.issue && l.issue !== "-" ? issueA(l.issue) : ""}</td><td>${a ? esc(a.name) : ""}</td><td class="m">${l.pr && l.pr !== "-" ? esc(l.pr) : ""}</td><td>${l.slot && l.slot !== "-" ? esc(l.slot) : ""}</td><td>${l.minutes && l.minutes !== "-" ? esc(mins(+l.minutes)) : ""}</td><td class="k">${l.session && l.session !== "-" ? `<code>${esc(l.session.slice(0, 8))}</code> ` : ""}${esc(l.reason || l.cause || l.state || "")}</td></tr>`; }).join("")}</tbody></table>` : `<p class="k">No run closed yet.</p>`)
+      + `<h3>Alarm history <span class="k" style="font-weight:400">first and last seen, acknowledged; the actions taken here</span></h3>${historyBlock()}`
       + (rs.total ? `<p class="k">Resumes in 7 days: ${esc(rs.total)} — ${esc(rs.precheck || 0)} by the precheck, ${esc(rs.waiter || 0)} by a waiter, ${esc(rs.booking || 0)} by a wake-up, ${esc(rs.fresh || 0)} taken over fresh.</p>` : "")
       + `<h3>Setup</h3><dl class="dk-facts"><dt>Repository</dt><dd>${gh(D().repo_url, c.repo)}${c.repos_also ? ` · also ${esc(c.repos_also)}` : ""}</dd><dt>Works</dt><dd>${esc(c.mode === "autonomous" ? "unattended: it watches the hand-off label" : "when the operator asks, in the chat")}</dd><dt>Pushes as</dt><dd>${esc(c.author || "the connection's account")}</dd><dt>Version</dt><dd>${esc(c.version || "not known")}</dd></dl><p class="k">Everything else it follows: ${itemA("settings", "", "Settings")}.</p></div>`;
   }
@@ -2966,6 +2991,125 @@ const CMD_RE = /^(?:develop R-\d{1,6}|go on with R-\d{1,6}|use #\d{1,7} for R-\d
   }));
   document.addEventListener("change", guard(async (e) => { const s = e.target.closest?.("[data-person-role]"); if (s) await setPerson(s.dataset.personRole, s.value, s.dataset.personName || ""); }));
 
+  // ---------- what the control room shows, on the Desk: Needs you, the pull requests, the annunciator, the consoles ----------
+  const prsOfF = (f) => f.prs.map(prByRef).filter(Boolean);
+  const readyToMerge = (f) => { const p = prsOfF(f); return p.length > 0 && p.every((q) => q.decision === "APPROVED") && !p.some((q) => q.checks === "failed" || q.mergeable === "CONFLICTING"); };
+  const conflicting = (f) => prsOfF(f).some((q) => q.mergeable === "CONFLICTING");
+  const checkFailed = (f) => f.checked && f.checked.result !== "pass";
+  const needsPerson = (f) => readyToMerge(f) || conflicting(f) || checkFailed(f);
+  // Needs you, as the control room's glance: what only a person moves on — a merge, a rebase, a check, an Environment, an answer, a dead run's locks.
+  function needsYou() {
+    const out = [], A = D().alarms || [];
+    const row = (id, title, why, s, ask, act = "") => out.push({ id, title, why, s, ask, act });
+    for (const a of A.filter((x) => x.code === "DEAD" || x.code === "STALE")) row(`alarm:${a.key}`, a.code === "DEAD" ? "A run died holding locks" : "An idle chat holds locks", a.text, "look", `Control room alarm ${a.code}: ${a.text}. Explain it and propose what to do; do not act yet.`, S.me?.role === "operator" ? `<button class="btn small" data-sweep title="Run-state's own sweep: frees only what the runtime proves gone">Sweep</button>` : "");
+    for (const a of A.filter((x) => ["GH", "RUNTIME", "EXCL-DIRTY", "UNSAVED"].includes(x.code))) row(`alarm:${a.key}`, alarmWord(a), a.text, "fail", `Control room alarm ${a.code}: ${a.text}. Explain it and propose what to do; do not act yet.`);
+    for (const f of D().flight) {
+      const p = prsOfF(f)[0];
+      if (readyToMerge(f)) row(itemId(f), `Ready to merge: ${f.title}`, `approved · ${p?.checks === "passed" ? "green" : p?.checks || ""} · merges cleanly`, "pass", "");
+      if (conflicting(f)) { const q = prsOfF(f).find((x) => x.mergeable === "CONFLICTING"); row(itemId(f), `Conflicts with ${q.base}: ${f.title}`, q.branch, "fail", "", cmdBtn(`rebase #${q.number}`, "Rebase", `Rebases ${q.branch} onto ${q.base} in a run of its own`)); }
+      if (checkFailed(f)) row(itemId(f), `${f.checked.check} ${f.checked.result === "fail" ? "failed" : "did not run"}: ${f.title}`, f.checked.cause || `on ${f.checked.commit}`, "fail", `Control room alarm CHECK on #${f.item}: ${f.checked.check} ${f.checked.result} — ${f.checked.cause}. Explain what blocks the check and propose what to do; do not act yet.`);
+    }
+    for (const a of A.filter((x) => x.code === "ENV-LEFT")) row(`env:issue-${a.item}`, "An Environment left behind", a.text, "look", "", cmdBtn(`delete the environment of #${a.item}`, "Delete", "No open pull request needs it"));
+    for (const i of D().needs_info) row(`#${i.number}`, `Waiting for an answer: ${i.title}`, `labelled ${cfg().label_needs_info || "needs-info"} ${ago(i.at)}`, "look", "");
+    for (const i of D().failed) row(`#${i.number}`, `Gave up: ${i.title}`, `labelled ${cfg().label_failed || "failed"} — read why on the issue`, "fail", "");
+    return out;
+  }
+  const askBtn = (prompt, label = "Ask") => (prompt ? `<button class="btn small" data-ask-about="${esc(prompt)}" title="Opens your private chat with the developer, the question written in">${esc(label)}</button>` : "");
+  // What GitHub holds beyond what the Desk read, as the control room counts it.
+  function beyondRead(kind) {
+    const T = D().totals || {}, q = D().queue.length, total = T.handoff != null ? Math.max(q, T.handoff - (T.queue_taken || 0)) : q, out = [];
+    if (kind === "queue") { if (total > q) out.push(`${total - q} more queued on GitHub than the 50 read`); if (T.queue_taken) out.push(`${T.queue_taken} labelled ${cfg().label_handoff || "agent/implement"} but claimed or set aside`); }
+    if (kind === "aside") { const o = (T.needs_info_others || 0) + (T.failed_others || 0); if (o) out.push(`${o} more labelled needs-info or failed belong to other agents`); }
+    return out.length ? `<p class="dk-listnote">${out.map(esc).join(" · ")}</p>` : "";
+  }
+  function prRow(p) {
+    const f = D().flight.find((x) => x.prs.includes(p.ref)), last = p.reviews.length ? p.reviews.reduce((a, b) => (a.at > b.at ? a : b)) : null;
+    const dec = { APPROVED: ["pass", "Approved"], CHANGES_REQUESTED: ["fail", "Changes requested"], REVIEW_REQUIRED: ["look", "Review required"] }[p.decision] || ["none", "No review"];
+    return row(f ? itemId(f) : `pr:${p.number}`, p.title, p.ref, dot(dec[0], dec[1]) + (p.draft ? `<span class="chip">Draft</span>` : ""),
+      [askerFact(f ? askerOfFlight(f) : askerOf(null, p.requested_by)), fact("checks", { passed: `Passed ${p.checks_passed}`, failed: `Failed ${p.checks_failed.length}`, running: `Running ${p.checks_running}`, none: "None" }[p.checks]),
+        fact("merge", { MERGEABLE: "Clean", CONFLICTING: "Conflict", UNKNOWN: "Not known" }[p.mergeable] || p.mergeable),
+        last ? fact("last", `${last.by.replace(/\[bot\]$/, "")} ${last.state.toLowerCase().replace("_", " ")} ${ago(last.at)}`) : p.last_comment ? fact("last", `comment ${ago(p.last_comment.at)}`) : "",
+        p.issues.length ? fact("issues", p.issues.map((i) => `#${i}`).join(" ")) : fact("issues", "names no issue", "Its body names no issue: the precheck cannot pair them, and the issue looks abandoned")].join(""));
+  }
+  // The annunciator: a tile per condition, lit while it holds; a lit tile asks the developer about it.
+  const TILES = [["GH", "GitHub link", "alarm"], ["RUNTIME", "Runtime link", "alarm"], ["SLOTS-FULL", "All slots held", "adv"], ["EXCL-HELD", "Exclusive held", "info"], ["EXCL-DIRTY", "Exclusive dirty", "alarm"],
+    ["EXCL-LONG", "Exclusive > 60 min", "adv"], ["DEAD", "Dead holder", "adv"], ["STALE", "Stale chat lock", "adv"], ["QUIET", "Silent run", "adv"], ["MULTI", "Items > slots", "adv"], ["UNSAVED", "Unsaved free slot", "alarm"],
+    ["ORPHAN", "Claim, no run", "adv"], ["RED", "Checks red", "alarm"], ["CONFLICT", "Merge conflict", "adv"], ["QUEUE", "Work queued", "info"], ["NEEDS-INFO", "Needs info", "info"], ["FAILED", "Failed issues", "adv"],
+    ["APPROVED", "Ready to merge", "ok"], ["CHECK", "Required check not passed", "alarm"], ["ENV-LEFT", "Environment left", "adv"]];
+  function annunciator() {
+    const A = D().alarms || [], by = {}; for (const a of A) (by[a.code] = by[a.code] || []).push(a);
+    const held = D().slots.filter((s) => s.lock).length;
+    const derived = { "SLOTS-FULL": held >= D().slots.length && held ? `${held}/${D().slots.length}` : "", "EXCL-HELD": D().exclusive?.lock ? `#${D().exclusive.lock.item}` : "", QUEUE: D().queue.length || "", "NEEDS-INFO": D().needs_info.length || "", FAILED: D().failed.length || "", APPROVED: D().flight.filter(readyToMerge).length || "" };
+    return `<div class="dk-annun">${TILES.map(([code, label, lvl]) => { const hits = by[code], n = hits ? hits.length : derived[code], on = !!n, level = hits ? (hits[0].level === "alarm" ? "alarm" : "adv") : lvl;
+      const unack = hits?.some((a) => !(D().acked || []).includes(a.key));
+      const prompt = on ? `Control room: the "${label}" tile is lit${hits ? ` — ${hits.map((a) => a.text).join("; ")}` : ""}. What does it mean, and what should happen now? Do not change anything yet.` : "";
+      return `<button class="tile${on ? ` on ${level}` : ""}${unack ? " unack" : ""}" ${on ? `data-ask-about="${esc(prompt)}" title="Ask the developer about it"` : "disabled"} aria-label="${esc(`${label}: ${on ? `lit, ${n}` : "dark"}`)}"><span>${esc(label)}</span><span class="n">${on ? esc(n) : "·"}</span></button>`; }).join("")}</div>`;
+  }
+  // A slot's console, as the control room's reactor: what it holds, how it does, its worktree.
+  function slotConsole(s) {
+    const l = s.lock, f = l ? flightOf(l.item) : null, a = f ? askerOfFlight(f) : null, sess = l ? D().sessions?.[l.session] : null, lim = cfg().stuck_after_min || 120, max = (cfg().babysit_max_hours || 4) * 60;
+    const others = l ? D().locks.filter((x) => x.kind === "item" && x.session === l.session && x.key !== l.item).map((x) => (x.key.startsWith("pr") ? x.key : `#${x.key}`)) : [];
+    const bar = (v, of, ink) => `<span class="dk-bar" style="--v:${Math.min(100, Math.round((v / of) * 100))}%;--c:var(${ink})"><i></i></span>`;
+    const rows = l ? [["Item", `${f ? itemA("runs", itemId(f), `#${l.item}`) : `#${esc(l.item)}`} ${esc(f?.title || "")}`], a ? ["Asked by", `${esc(a.name)} ${esc(a.where)}`] : null, ["Phase", esc(l.phase || "started")],
+      ["Silent", `${esc(mins(l.silent_min ?? 0))} of ${esc(mins(lim))} ${bar(l.silent_min ?? 0, lim, (l.silent_min ?? 0) >= lim ? "--closed" : "--approved")}`], ["Held", `${esc(mins(l.held_min ?? 0))} of ${esc(mins(max))} ${bar(l.held_min ?? 0, max, (l.held_min ?? 0) >= max ? "--closed" : "--accent")}`],
+      ["Session", `<code>${esc(l.session.slice(0, 8))}</code> <span class="k">${esc(sess ? `${sess.type}${sess.running ? " · running" : " · idle"}${sess.title ? ` · ${sess.title}` : ""}` : "not listed")}</span>`], ["Holder", stw(l.holder === "live" ? "pass" : l.holder === "dead" ? "fail" : "look", human(l.holder))],
+      l.stop_blocks ? ["Stop hook", stw("fail", `kept its turn going ${l.stop_blocks}/3`)] : null, others.length ? ["Also holds", esc(others.join(" "))] : null] : [];
+    const tree = s.exists ? [["Branch", `<code>${esc(s.branch || "(detached)")}</code>`], s.head ? ["Head", `<code>${esc(s.head)}</code> <span class="k">${esc(s.subject || "")}</span>`] : null,
+      ["Tree", `${s.dirty ? stw("look", `${s.dirty} changed`) : stw("pass", "clean")}${s.unpushed ? ` ${stw(l ? "running" : "fail", `${s.unpushed} ahead of the last fetch`)}` : ""}`], "environment" in s && s.environment ? ["Environment", `${itemA("envs", `env:${s.environment.name}`, s.environment.name)} ${esc(s.environment.state || "")}`] : null] : [];
+    return `<div class="dk-console" style="--c: var(${!l ? (s.closed ? "--line" : "--approved") : l.holder !== "live" ? "--closed" : "--accent"})"><h4>Slot ${esc(s.k)} <span class="k">${s.closed ? "closed" : l ? "held" : s.exists ? "free · warm" : "not made yet"}</span></h4><dl class="dk-facts">${[...rows, ...tree].filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl></div>`;
+  }
+  // The state machine the plant draws (machine.json): each transition, its counts, and whether it can flow now.
+  function machineTable() {
+    const M = D().machine; if (!M?.states?.length) return "";
+    const fl = D().flight, n = (s) => s.from ? (D()[s.from] || []).length : fl.filter((f) => (s.stages || []).includes(f.stage)).length, by = Object.fromEntries(M.states.map((s) => [s.id, s]));
+    const free = D().slots.filter((s) => !s.lock && !s.closed).length;
+    // as the control room judges it: a transition flows when what it needs holds now
+    const itemsOf = (s) => fl.filter((f) => (s.stages || []).includes(f.stage)), live = (s) => itemsOf(s).some((f) => f.lock?.holder === "live" && !f.lock.parked_at);
+    const exclFree = () => !D().exclusive?.named || !D().exclusive?.lock;
+    const flows = (e) => { const A = by[e.from], B = by[e.to]; if (!A || !B || !n(A)) return false;
+      if (A.zone === "feed") return free > 0;
+      if (A.id === "working" && B.id === "verifying") return live(A) && (!!cfg().verify_environment || exclFree());
+      if (A.id === "working" && B.id === "abandoned") return itemsOf(A).some((f) => ["dead", "stale"].includes(f.lock?.holder));
+      if (A.id === "working" || A.id === "verifying") return live(A);
+      if (A.id === "waiting-lock") return free > 0 && exclFree();
+      if (A.id === "held-back" || A.id === "abandoned") return free > 0;
+      if (A.id === "in-review" && B.id === "awaiting-merge") return itemsOf(A).some((f) => prsOfF(f).some((p) => p.decision === "APPROVED"));
+      if (A.zone === "outflow" && B.zone === "reactor") return itemsOf(A).some((f) => prsOfF(f).some((p) => p.decision === "CHANGES_REQUESTED" || p.checks === "failed"));
+      if (A.id === "awaiting-merge" && B.id === "merged") return itemsOf(A).some(readyToMerge);
+      return false; };
+    return `<details class="dk-fold" data-key="machine"><summary>State machine · ${M.states.length} states · ${M.edges.length} transitions${M.error ? ` · ${esc(M.error)}` : ""}</summary><table class="dk-tab"><thead><tr><th>From</th><th>To</th><th>By</th><th>Who</th><th>Now</th></tr></thead><tbody>${M.edges.map((e) => { const A = by[e.from], B = by[e.to];
+      return `<tr><td>${esc(A?.label || e.from)} <span class="k">${A ? n(A) : "?"}</span></td><td>${esc(B?.label || e.to)} <span class="k">${B ? n(B) : "?"}</span></td><td>${esc(e.by)}</td><td class="k">${esc(e.who || "")}</td><td>${!A || !B ? stw("fail", "dangling") : flows(e) ? stw("running", "can flow") : stw("none", "still")}</td></tr>`; }).join("")}</tbody></table></details>`;
+  }
+  // The alarm history and the actions taken (GET /history), read when System opens.
+  const H = { data: null };
+  async function loadHistory() { try { H.data = await api("GET", "/api/history"); } catch { /* the next look */ } }
+  function historyBlock() {
+    if (!H.data) return `<p class="k">Loading the history…</p>`;
+    const al = H.data.alarms || [], ac = H.data.actions || [];
+    return (al.length ? `<table class="dk-tab"><thead><tr><th></th><th>Alarm</th><th>First seen</th><th>Last seen</th><th>Acknowledged</th></tr></thead><tbody>${al.slice(0, 30).map((a) => `<tr><td><span class="dk-lamp${a.level === "alarm" ? " alarm" : ""}"></span></td><td><b>${esc(alarmWord(a))}</b> <span class="k">${esc(a.text)}</span></td><td title="${esc(when(a.first_seen))}">${esc(ago(a.first_seen))}</td><td title="${esc(when(a.last_seen))}">${esc(ago(a.last_seen))}</td><td>${a.acked_at ? esc(ago(a.acked_at)) : ""}</td></tr>`).join("")}</tbody></table>` : `<p class="k">No alarm in the record.</p>`)
+      + (ac.length ? `<h4 style="margin:12px 0 4px;font-size:var(--fs-meta)">Actions taken</h4><table class="dk-tab"><tbody>${ac.map((x) => `<tr><td title="${esc(when(x.at))}">${esc(ago(x.at))}</td><td><b>${esc(human(x.kind))}</b></td><td class="m">${esc(String(x.detail).slice(0, 200))}</td></tr>`).join("")}</tbody></table>` : "");
+  }
+  // How old the picture is, and GitHub read again now.
+  const freshLine = () => `<p class="dk-fresh"><span class="k">Read ${esc(ago(D().generated_at) || "just now")} · GitHub ${D().gh?.at ? `read ${esc(ago(D().gh.at))}` : "not read yet"}${D().gh?.rate?.remaining != null ? ` · ${esc(D().gh.rate.remaining)} calls left` : ""}</span>${can("request") ? `<button class="btn small" data-refresh title="Reads GitHub again now, at most every 30 seconds">Read GitHub now</button>` : ""}</p>`;
+  document.addEventListener("click", guard(async (e) => {
+    if (!e.target.closest?.("[data-refresh]")) return;
+    const r = await api("POST", "/api/refresh", {}); toast(r.refreshed ? "GitHub read again." : "GitHub was read less than 30 seconds ago."); await refresh(); draw();
+  }));
+  // An alarm's page: what is lit, since when, and the developer to ask about it.
+  function renderAlarm(a) {
+    const acked = (D().acked || []).includes(a.key), op = S.me?.role === "operator";
+    return head(alarmWord(a), a.code, `${a.level === "alarm" ? "An alarm" : "An advisory"} · first seen ${esc(ago(a.first_seen))}`)
+      + statusBox(a.level === "alarm" ? "fail" : "look", acked ? "Acknowledged" : "Lit", "It stays lit while it holds; it goes out by itself when the cause goes.",
+        askBtn(`Control room alarm ${a.code}: ${a.text}. Explain it and propose what to do; do not act yet.`, "Ask about it").replace('class="btn small"', 'class="btn primary"') + (op && !acked ? `<button class="btn" data-ack="${esc(a.key)}">Acknowledge</button>` : "") + (op && ["DEAD", "STALE"].includes(a.code) ? `<button class="btn" data-sweep>Free dead locks</button>` : ""))
+      + sect("What is lit", `<p>${esc(a.text)}</p>${a.item ? `<p>${issueA(a.item)}</p>` : ""}`);
+  }
+  function askAbout(text) {
+    C.open = true; C.drawn = "";
+    const go = () => { renderChat(); const t = $("#chat-text"); if (t) { t.value = text; t.focus(); } };
+    if (!C.loaded) loadAsks().then(go); else go();
+  }
+  document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-ask-about]"); if (b) { e.preventDefault(); askAbout(b.dataset.askAbout); } });
+
   // ---------- drawing the detail ----------
   let shown = "", entered = 0;
   const busy = (d) => {
@@ -2982,7 +3126,7 @@ const CMD_RE = /^(?:develop R-\d{1,6}|go on with R-\d{1,6}|use #\d{1,7} for R-\d
     d.classList.toggle("fill", Boolean(it) || wide); d.classList.toggle("item", Boolean(it) && !wide);
     if (S.item !== shown) { shown = S.item; d.scrollTop = 0; d.classList.remove("enter"); void d.offsetWidth; d.classList.add("enter"); clearTimeout(entered); entered = setTimeout(() => d.classList.remove("enter"), 400); }
     $("#main").classList.toggle("has-detail", Boolean(it) || wide);
-    const R = { change: renderChange, issue: (x) => renderIssue(x.i, x.stage), queued: renderQueued, merged: renderMerged, request: renderRequest, env: renderEnv, decision: renderDecision, adr: renderAdr };
+    const R = { change: renderChange, issue: (x) => renderIssue(x.i, x.stage), queued: renderQueued, merged: renderMerged, request: renderRequest, env: renderEnv, decision: renderDecision, adr: renderAdr, alarm: renderAlarm };
     const html = S.tab === "guide" ? `<div class="guide">${GUIDE()}</div>` : S.tab === "system" ? renderSystem() : S.tab === "settings" ? renderSettings() : S.tab === "people" ? renderPeople() : !it ? renderEmpty() : jobStrip(S.item) + R[it.kind](it.x);
     if (d.drawn !== html && same && busy(d)) return;
     if (d.drawn !== html) { const put = () => keepFocus(d, () => { d.innerHTML = html; d.drawn = html; d.tab = S.tab; }); if (same) keepWork(d, put); else put(); }
@@ -3000,13 +3144,14 @@ const CMD_RE = /^(?:develop R-\d{1,6}|go on with R-\d{1,6}|use #\d{1,7} for R-\d
     if (/^R-\d+$/.test(id)) { const r = reqOf(id); return r && { kind: "request", x: r }; }
     if (/^D-\d+$/.test(id)) { const x = decOf(id); return x && { kind: "decision", x }; }
     if (id.startsWith("adr:")) { const x = (D().adrs || []).find((a) => a.path === id.slice(4)); return x && { kind: "adr", x }; }
+    if (id.startsWith("alarm:")) { const a = (D().alarms || []).find((x) => x.key === id.slice(6)); return a && { kind: "alarm", x: a }; }
     if (id.startsWith("env:")) { const e = (D().environments || []).find((x) => x.name === id.slice(4)); return e && { kind: "env", x: e }; }
     return null;
   }
   const tabOf = (id) => /^R-\d+$/.test(id) ? "requests" : /^(D-\d+|adr:)/.test(id) ? "decisions" : /^env:/.test(id) ? "envs" : "runs";
   const place = () => { const id = S.item || "", it = findItem(id); if (!it) return;
-    if (it.kind === "change") S.runPage = NOW_STAGES.includes(it.x.stage) ? "now" : "waiting";
-    else if (it.kind === "issue") S.runPage = "waiting"; else if (it.kind === "queued") S.runPage = "queue"; else if (it.kind === "merged") S.runPage = "done";
+    if (it.kind === "change") S.runPage = NOW_STAGES.includes(it.x.stage) ? "now" : needsPerson(it.x) ? (S.runPage === "prs" ? "prs" : "you") : S.runPage === "prs" ? "prs" : "waiting";
+    else if (it.kind === "issue" || it.kind === "alarm") S.runPage = "you"; else if (it.kind === "queued") S.runPage = "queue"; else if (it.kind === "merged") S.runPage = "done";
     else if (it.kind === "request") S.reqPage = Object.keys(REQ_PAGE).find((k) => REQ_PAGE[k](it.x)) || "open";
     else if (it.kind === "decision") S.decPage = it.x.status === "revoked" ? "revoked" : S.decPage === "adr" && it.x.kind === "architecture" ? "adr" : "active";
     else if (it.kind === "adr") S.decPage = "repo"; };
@@ -3025,7 +3170,7 @@ const CMD_RE = /^(?:develop R-\d{1,6}|go on with R-\d{1,6}|use #\d{1,7} for R-\d
   function goTo(hash) {
     const [tab, ...rest] = String(hash || "").replace(/^#/, "").split("/");
     if (!TABS[tab]) return false;
-    moreClose(); S.tab = tab; S.item = rest.length ? decodeURIComponent(rest.join("/")) : null; place(); draw(); if (tab === "people") loadPeople().then(draw); return true;
+    moreClose(); S.tab = tab; S.item = rest.length ? decodeURIComponent(rest.join("/")) : null; place(); draw(); if (tab === "people") loadPeople().then(draw); if (tab === "system") loadHistory().then(draw); return true;
   }
   const draw = () => { renderNav(); renderBanners(); renderList(); renderDetail(); keepPlace(); renderChat(); renderBell(); };
 
@@ -3201,7 +3346,7 @@ const CMD_RE = /^(?:develop R-\d{1,6}|go on with R-\d{1,6}|use #\d{1,7} for R-\d
   document.addEventListener("click", (e) => {
     const t = e.target.closest?.("[data-tab], [data-item], [data-filter], [data-back], [data-reload]");
     if (!t || t.closest("[data-note]") && !t.matches("[data-note]")) return;
-    if (t.matches("[data-tab]")) { e.preventDefault(); moreClose(); S.tab = t.dataset.tab; S.item = null; draw(); if (S.tab === "people") loadPeople().then(draw); return; }
+    if (t.matches("[data-tab]")) { e.preventDefault(); moreClose(); S.tab = t.dataset.tab; S.item = null; draw(); if (S.tab === "people") loadPeople().then(draw); if (S.tab === "system") loadHistory().then(draw); return; }
     if (t.matches("[data-back]")) { S.item = null; draw(); return; }
     if (t.matches("[data-reload]")) { location.reload(); return; }
     if (t.matches("[data-filter]")) { const [k, v] = t.dataset.filter.split(":"); S[k] = v; store.set(`dk-${k}`, v); if (t.closest(".dk-tiles")) S.item = null; draw(); return; }
@@ -3318,7 +3463,7 @@ const CMD_RE = /^(?:develop R-\d{1,6}|go on with R-\d{1,6}|use #\d{1,7} for R-\d
   async function refresh() {
     const r = await api("GET", `/api/data${S.hash ? `?have=${encodeURIComponent(S.hash)}` : ""}`, undefined, DATA_WAIT);
     if (!r.unchanged) { S.data = r.data; S.hash = r.hash; }
-    await Promise.all([loadJobs(), loadNotes(), S.tab === "people" ? loadPeople() : null]);
+    await Promise.all([loadJobs(), loadNotes(), S.tab === "people" ? loadPeople() : null, S.tab === "system" ? loadHistory() : null]);
   }
   setInterval(() => { if (!document.hidden && J.list.some((j) => j.mine && (j.state === "queued" || j.state === "started"))) Promise.all([loadJobs(), loadNotes()]).then(() => { S.quiet = true; renderDetail(); renderBell(); S.quiet = false; }); }, 4000);
   let tick = 0, asking = false;
@@ -3345,7 +3490,7 @@ const CMD_RE = /^(?:develop R-\d{1,6}|go on with R-\d{1,6}|use #\d{1,7} for R-\d
     document.body.classList.toggle("ro", !can("request")); $("#ask-request").hidden = !can("request"); document.querySelector("header > .head-sep").hidden = !can("request");
     document.title = S.me.repo ? `Software Developer · ${S.me.repo.split("/").pop()}` : "Software Developer";
     for (const k of ["runPage", "reqPage", "decPage"]) { const v = store.get(`dk-${k}`); if (v) S[k] = v; }
-    if (!["now", "waiting", "queue", "done"].includes(S.runPage)) S.runPage = "now"; if (!REQ_PAGE[S.reqPage]) S.reqPage = "open"; if (!DEC_PAGE[S.decPage] && S.decPage !== "repo") S.decPage = "active";
+    if (!["now", "you", "waiting", "queue", "prs", "done"].includes(S.runPage)) S.runPage = "now"; if (!REQ_PAGE[S.reqPage]) S.reqPage = "open"; if (!DEC_PAGE[S.decPage] && S.decPage !== "repo") S.decPage = "active";
     renderTheme();
     await Promise.all([refresh(), loadAsks()]);
     if (!goTo(location.hash)) draw();

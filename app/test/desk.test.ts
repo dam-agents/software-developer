@@ -479,6 +479,21 @@ test("the data names people by name and role, never another person's email; the 
       );
       assert.equal((await call("/api/data", "")).status, 403, "the relay named no caller");
       assert.equal((await call("/health", "")).status, 200, "the control room's routes stay");
+      assert.ok(
+        Array.isArray((await call("/api/history", "guest@example.com")).body.alarms),
+        "the alarm history, for anyone",
+      );
+      assert.equal(
+        (await call("/api/refresh", "guest@example.com", "viewer", "POST", "{}")).status,
+        403,
+        "a viewer cannot spend the rate limit",
+      );
+      assert.equal((await call("/api/refresh", "pat@example.com", "viewer", "POST", "{}")).body.refreshed, true);
+      assert.equal(
+        (await call("/api/refresh", "pat@example.com", "viewer", "POST", "{}")).body.refreshed,
+        false,
+        "at most every 30 s",
+      );
       const me = (await call("/api/me", "pat@example.com")).body as { role: string; can: Record<string, boolean> };
       assert.equal(me.role, "pm");
       assert.equal(me.can.decide, true);

@@ -81,16 +81,24 @@ night) and the bell; **Ask privately about this …** floats in the corner.
 
 | Tab | The question it answers | An item's page |
 | --- | --- | --- |
-| Runs | What works now, for whom, what waits for whom, what comes next? | the status box with the change's stages (Queued, Building, Checking, Pull request, Review, Merged); who asked; the run now, phase by phase on a time line; the required check; the pull request — checks, reviews, size, every changed file; the Environment with its screenshots and how to try it; the decisions it follows; how it went |
+| Runs (Now, Needs you, Waiting, Queue, Pull requests, Merged) | What works now, for whom, what waits for whom, what comes next? **Needs you** is the control room's glance: ready to merge, a conflict to rebase, a required check that did not pass, an Environment left behind, an answer, a dead run's locks. **Pull requests** is every open one: its review, checks, mergeability, last review or comment, and the issue it names — or that it names none | the status box with the change's stages (Queued, Building, Checking, Pull request, Review, Merged); who asked; the run now, phase by phase on a time line; the required check; the pull request — checks, reviews, size, every changed file; the Environment with its screenshots and how to try it; the decisions it follows; how it went |
 | Requests | What did people ask for, and where does each stand? | the status box with its stages (Checking, Questions, Plan, Being built, Merged), whose turn and the ways on; the asker's own words beside **What's already known**; *Goes against D-n*; the questions; the decisions; the plan and **Approve and file**; its issues; the discussion with its Slack thread |
 | Decisions | What did the team decide, and what does the architecture already hold? | the decision, why, where it was decided, its ADR, what refers to it; **Accept the ADR**, **Revoke…**; the repository's ADRs |
 | Environments | Which changes run where, and what do they look like? | the running app's links; the screenshots, large on a click; how to try it; what it changes |
-| System | Is the instance well? | — one page: the runtime, GitHub, the exclusive lock, the Environments; the slots; every change's way; the alarms; the closed runs and who asked for each |
+| System | Is the instance well? | — one page, everything the control room shows: how old the picture is and **Read GitHub now**; the annunciator, a tile per condition, lit while it holds; the runtime, GitHub, the exclusive lock, the Environments; a console per slot — its item and who asked, its phase, how long silent against `stuck_after_min` and held against `babysit_max_hours`, its session, the Stop hook, the other items it holds, its branch, head and tree; the exclusive lock and what it guards; every change's way and the state machine's transitions (`machine.json`), each with whether it can flow now; the alarms; the closed runs from TICK.log — outcome, issue, who asked, pull request, slot, minutes, session and why; the alarm history and the actions taken; the setup |
 
-Nothing open, Runs shows the state of the system: the lit alarms, **Now /
-Waiting / Next** (each with who asked), a card per slot, every change's way
-as the control room's plant draws it — a station per state with its count,
-and what is set aside — the running runs' phases, and the last 24 hours.
+Nothing open, Runs shows the state of the system: how old the picture is, the
+lit alarms, **Now / Waiting / Next** (each with who asked), **Needs you**, a
+card per slot, every change's way as the control room's plant draws it — a
+station per state with its count, and what is set aside — the running runs'
+phases, and the last 24 hours. A list says what GitHub holds beyond what was
+read: more queued than the 50 read, issues labelled for hand-off but claimed
+or set aside, needs-info or failed issues of other agents.
+
+**Ask** beside an alarm, a lit tile or a row of Needs you opens the person's
+private chat with the developer, the question written in; the person sends it.
+**Read GitHub now** (`POST /api/refresh`, a member's, at most every 30 s)
+reads GitHub again; `GET /api/history` gives the alarm history.
 
 ## Requests
 

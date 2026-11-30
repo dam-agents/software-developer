@@ -22,6 +22,8 @@
 //   GET  /api/files/<issue-n|R-n>/<file>          a screenshot, base64
 //   GET  /api/people · POST /api/people {email, role|null, name}   the roster (the operator's)
 //   POST /api/settings {key, value}               one CONFIG.md setting (the operator's)
+//   GET  /api/history                             when each alarm was first and last seen, acknowledged; the actions taken
+//   POST /api/refresh                             GitHub read again now, at most every 30 s
 //   POST /api/sweep · POST /api/ack               the control room's own, for the operator
 //
 // Only the platform's relay reaches it: the relay sets x-platform-caller-role,
@@ -546,6 +548,7 @@ export class Desk {
   readonly store: DeskStore;
   readonly cmd: RegExp;
   readonly work: string;
+  private refreshedAt = 0;
 
   constructor(deps: Deps, opts: { store?: Store; page?: string } = {}) {
     this.deps = deps;
@@ -655,6 +658,16 @@ export class Desk {
       settings: settingsOf(kit.work),
       labels: { handoff: kit.labelHandoff, claimed: kit.labelClaimed, needs_info: kit.labelNeedsInfo },
     };
+  }
+
+  /** GitHub read again now, for a member; at most every 30 s, so a page cannot spend the rate limit. */
+  async refresh(c: Caller): Promise<{ refreshed: boolean }> {
+    if (c.role === "viewer") throw new Said(403, "only a member of the team reads GitHub again");
+    const now = this.deps.clock.now().getTime();
+    if (now - this.refreshedAt < 30_000) return { refreshed: false };
+    this.refreshedAt = now;
+    await this.room.snapshot(true);
+    return { refreshed: true };
   }
 
   job(c: Caller, command: string, label: string, item: string): { id: string; ping: string } {
@@ -1034,11 +1047,13 @@ export function deskHandler(desk: Desk) {
         });
       if (get && path === "/api/notifications") return send(res, 200, desk.notes(c));
       if (get && path === "/api/people") return send(res, 200, desk.peopleFor(c));
+      if (get && path === "/api/history") return send(res, 200, desk.room.history());
       const file = /^\/api\/files\/(issue-\d+|R-\d+)\/([^/]+)$/.exec(path);
       if (get && file?.[1] && file[2]) return send(res, 200, desk.store.file(file[1], decodeURIComponent(file[2])));
       if (req.method !== "POST") throw new Said(404, "not found");
       const body = await readBody(req);
       if (path === "/api/requests") return send(res, 200, desk.newRequest(c, body));
+      if (path === "/api/refresh") return send(res, 200, await desk.refresh(c));
       const rq = /^\/api\/requests\/(R-\d{1,6})\/(answer|messages)$/.exec(path);
       if (rq?.[1])
         return send(res, 200, rq[2] === "answer" ? desk.answer(c, rq[1], body) : desk.message(c, rq[1], body));
