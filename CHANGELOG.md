@@ -9,6 +9,15 @@ Applying the kit never touches an agent already created from it, so an instance
 crosses a version only when its operator walks it through these steps, in the
 direct session.
 
+## 6.20.0 — 2026-12-10
+
+**A fix goes to the root cause.** A new rule in `CLAUDE.md` → **Rules**, and
+its step in [`implement-issue`](.agents/skills/implement-issue/SKILL.md) →
+**3**: a bug is fixed where it is triggered; a retry, a timeout or a longer
+wait is only a safety net beside that fix.
+
+**Upgrade:** none.
+
 ## 6.19.0 — 2026-11-27
 
 **Every pull request says who asked for it, where, and whose agent built it.**
