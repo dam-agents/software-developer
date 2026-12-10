@@ -74,6 +74,11 @@ before (`git log` on those files). Write the plan down for yourself: files,
 behavior, the test that proves it. Keep the change to what the issue asks — a
 refactor it does not need is a second pull request, and a reviewer's time.
 
+A bug is planned from its root cause ([CLAUDE.md](../../../CLAUDE.md) →
+**Rules**): read the logs back past the failure to the event that set it off
+— a restart, a second write, an ordering — and plan the fix there. A plan
+whose fix is only a timeout, a retry or a longer wait is not done yet.
+
 ## 4. Change, with its test
 
 - A test that fails without the change and passes with it, at the level the

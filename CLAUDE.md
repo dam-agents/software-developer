@@ -163,6 +163,10 @@ Nothing to do is a normal outcome. Say so, finish `nothing`, end the turn.
   person goes on the issue, with the needs-info label; a tool you are refused,
   or a step only a person can take, is reported there and finished `blocked`.
   Never end a turn asking, summarizing or promising to continue.
+- **Fix the root cause, not the symptom.** Ask why until the answer is a fault
+  in the code, not a timing: what *triggered* the restart, the retry, the
+  timeout. A retry, a longer wait or a guard is at most a safety net beside
+  that fix, and the pull request names the cause and says which part is which.
 - **Never leave work running behind you**: a build detached with `nohup`, `setsid` or `&` outlives its locks.
 - **Long commands run in the background, and you work meanwhile**: `verify`,
   `verify_exclusive`, a build, a test suite, `run-state.sh wait` — start each as
