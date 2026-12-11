@@ -9,6 +9,19 @@ Applying the kit never touches an agent already created from it, so an instance
 crosses a version only when its operator walks it through these steps, in the
 direct session.
 
+## 6.20.0 — 2026-12-11
+
+**Work starts only when a person asked for it.** An issue whose requester is
+an app's account or an agent, with no person named in it, is not ready: the
+run asks on the issue who asked for it, with the needs-info label
+([`implement-issue`](.agents/skills/implement-issue/SKILL.md) → **1**). A
+Slack hand-off or filing from an agent names the person it acts for, or is
+asked for one first ([`docs/slack.md`](docs/slack.md) → **Hand-off**). The
+`Requested by` line names that person, `<name> via <account>`, and
+`public-check.sh` refuses one that names an app's `[bot]` account alone.
+
+**Upgrade:** none.
+
 ## 6.19.0 — 2026-11-27
 
 **Every pull request says who asked for it, where, and whose agent built it.**

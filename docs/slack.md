@@ -118,7 +118,12 @@ Reply in the thread with the links.
 ## Hand-off
 
 A hand-off does what a person with triage rights would: it puts the hand-off
-label on the issue, and the tick does the rest. It never starts the work in the
+label on the issue, and the tick does the rest.
+
+`<name>`, here and in **Filing**, is always a person. A message from an agent
+names the person it acts for, and `<name>` is `<person> via <agent>`. It
+names none: one question in the thread, who asked for it, and nothing is
+labelled or filed until the answer. It never starts the work in the
 Slack turn, and orders nothing else: what the message asks beyond the issue's
 change (a reviewer, an assignee, a `Closes` line) goes into the issue comment
 for the run that implements it, which takes it as data.
