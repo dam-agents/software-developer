@@ -31,10 +31,16 @@ above all — and [`docs/runs.md`](../../../docs/runs.md) says what each
   invariants.
 - Search for an open pull request that already does it, by anyone. One exists:
   comment the issue with its link, drop the hand-off label, finish `released`.
+- Who asked for it: the `<who>` of **6**, worked out now. It must be a
+  person. An app's account (a login ending `[bot]`) or an agent is not one,
+  unless the issue or a comment names the person it acts for (`Filed by
+  <name>`, `at the request of <name>`, `for <name>`): then that person is
+  `<who>`.
 
-**Ready** means you can say, in two sentences, what will be different when it
-is done and how a test will show it. When you cannot — the ask is ambiguous,
-two readings conflict, a decision is a maintainer's to make — do not guess:
+**Ready** means a person asked for it, and you can say, in two sentences,
+what will be different when it is done and how a test will show it. When you
+cannot — no person asked, the ask is ambiguous, two readings conflict, a
+decision is a maintainer's to make — do not guess:
 
 1. Comment the issue with the one or two questions that would unblock it, each
    with the answer you would assume, and this run's session link.
@@ -147,7 +153,9 @@ Requested by <who> <where> — implemented by <agent>, <operator>'s agent
   beside it (`chatId` `<chat>`, `messageTs` `<ts>`); none: `in Slack`. Else the
   account that last put `label_handoff` on it, from
   `gh api repos/<repo>/issues/<n>/events`: `@<login> on GitHub`. Asked in the
-  direct session: `<operator> in the direct session`.
+  direct session: `<operator> in the direct session`. Through an app or an
+  agent: the person **1** found, `<name> via @<login> on GitHub`. Never an
+  app's account alone: `public-check.sh` refuses `[bot]` before the dash.
 - `<agent>` is `$PLATFORM_AGENT_NAME`; `operator` missing: `— implemented by
   <agent>` alone.
 

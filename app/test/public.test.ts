@@ -80,6 +80,15 @@ test("a pull request's Requested by line may link its Slack thread, nothing else
   assert.deepEqual(kinds("Requested by alice@acme.io"), ["e-mail address"]);
 });
 
+test("a pull request's Requested by line names a person, an app's account only after via", () => {
+  assert.deepEqual(kinds("Requested by @acme-app[bot] on GitHub — implemented by Karel, Bob's agent"), [
+    "app account as requester",
+  ]);
+  assert.deepEqual(kinds("Requested by Alice via @acme-app[bot] on GitHub — implemented by Karel"), []);
+  assert.deepEqual(kinds("Requested by @alice on GitHub — implemented by Karel, Bob's agent"), []);
+  assert.deepEqual(kinds("the label came from @acme-app[bot]"), [], "only on its own line");
+});
+
 test("a pull request's Environment line and its marker are read past, the same address elsewhere is not", () => {
   const env = "https://app-issue-7-44dcc8.env-dev.apps.cl.acme.example";
   assert.deepEqual(kinds(`Environment: ${env}`), []);
